@@ -415,6 +415,10 @@
                                     <span>I confirm <b>Direct Messages from server members are enabled</b> on my Discord account — the approval link is sent by DM. <a href="https://support.discord.com/hc/en-us/articles/217916488-Blocking-Privacy-Settings" target="_blank" rel="noopener">How to enable DMs</a></span>
                                 </label>
                                 <label class="consent">
+                                    <input type="checkbox" id="offer-confirm" onchange="toggleSubmitBtn()">
+                                    <span>I have read and accept the <b>Public Offer</b> — the Encore license terms that apply when I pay. <a href="https://encoresoft.io/user_agreement" target="_blank" rel="noopener">Details</a></span>
+                                </label>
+                                <label class="consent">
                                     <input type="checkbox" id="privacy-confirm" onchange="toggleSubmitBtn()">
                                     <span>I agree to the processing of my data to review this application and, if I buy, to confirm my payments to banks and exchanges — including automated checks and transfer to service providers in other countries. <a href="https://encoresoft.io/privacy" target="_blank" rel="noopener">Details</a></span>
                                 </label>
@@ -756,7 +760,7 @@
             showStep('auto-reject');
         }
 
-        const CONSENTS = ['dm-confirm', 'privacy-confirm'];
+        const CONSENTS = ['dm-confirm', 'offer-confirm', 'privacy-confirm'];
         function allConsents() {
             return CONSENTS.every(id => { const el = document.getElementById(id); return el && el.checked; });
         }
@@ -778,6 +782,7 @@
                 q3: answers.q3,
                 source: getSourceValue(),
                 dm_confirmed: true,
+                offer_accepted: true,
                 privacy_consent: true,
             };
             sessionStorage.setItem('wl_pending_submission', JSON.stringify(payload));
@@ -799,6 +804,7 @@
                     q3: pending.q3,
                     source: pending.source,
                     dm_confirmed: true,
+                    offer_accepted: true,
                     privacy_consent: true,
                     device_fp: computeDeviceFp(),
                 })
