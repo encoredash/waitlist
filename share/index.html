@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Encore waitlist post</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:#0a0d0f;color:#e8ecee;font:15px/1.5 -apple-system,"Segoe UI",system-ui,sans-serif;font-variant-ligatures:none}
+main{max-width:640px;margin:0 auto;padding:48px 24px 64px}
+h1{font-size:24px;line-height:1.25;margin:0 0 6px}
+.sub{color:#9aa3a8;margin:0 0 28px}
+.label{display:block;font-size:13px;color:#9aa3a8;margin:0 0 8px}
+.row{display:flex;gap:10px}
+input{flex:1;min-width:0;height:42px;padding:0 12px;border:1px solid #2a3136;border-radius:8px;background:#111619;color:#e8ecee;font:14px/1 ui-monospace,Menlo,monospace}
+input:focus{outline:none;border-color:#16f9c1}
+button{height:42px;padding:0 18px;border:0;border-radius:8px;background:#16f9c1;color:#0a0d0f;font:600 14px/1 -apple-system,"Segoe UI",system-ui,sans-serif;cursor:pointer}
+button.ghost{background:#1a2024;color:#e8ecee}
+button:disabled{opacity:.5;cursor:default}
+.status{min-height:22px;margin:12px 0 0;font-size:14px}
+.ok{color:#16f9c1}.err{color:#ff6b6b}
+h2{font-size:15px;margin:36px 0 12px}
+.preview{background:#313338;border-radius:8px;padding:16px}
+.msg{display:flex;gap:14px}
+.avatar{width:40px;height:40px;border-radius:50%;flex:none}
+.who{font-weight:600;color:#f2f3f5}
+.tag{display:inline-block;margin-left:6px;padding:0 5px;border-radius:4px;background:#5865f2;color:#fff;font-size:10px;line-height:16px;vertical-align:1px}
+.embed{margin-top:6px;max-width:432px;background:#2b2d31;border-left:4px solid #16f9c1;border-radius:4px;padding:10px 14px 14px;color:#dbdee1;font-size:14px;line-height:1.4}
+.embed .t{display:block;font-weight:600;color:#00a8fc;margin:0 0 6px;text-decoration:none}
+.embed .f{margin-top:8px}
+.embed .fn{font-weight:600;color:#f2f3f5}
+.embed img{display:block;width:100%;border-radius:4px;margin-top:14px}
+.embed a{color:#00a8fc;text-decoration:none}
+.list{display:grid;gap:8px}
+.item{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid #2a3136;border-radius:8px}
+.item .meta{flex:1;min-width:0;font-size:13px;color:#9aa3a8}
+.item .meta b{color:#e8ecee;font-weight:600}
+.item button{height:32px;padding:0 12px;font-size:13px}
+.empty{color:#6b757a;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Encore waitlist post</h1>
+  <p class="sub">Paste a Discord webhook URL to publish the Encore waitlist post in that channel.</p>
+
+  <label class="label" for="wh">Webhook URL</label>
+  <div class="row">
+    <input id="wh" placeholder="https://discord.com/api/webhooks/…" autocomplete="off" spellcheck="false">
+    <button id="post">Post</button>
+  </div>
+  <p class="status" id="status"></p>
+
+  <h2>Preview</h2>
+  <div class="preview" id="preview"></div>
+
+  <h2>Posted from this browser</h2>
+  <div class="row" style="margin:0 0 10px"><button class="ghost" id="updateAll">Update all</button></div>
+  <div class="list" id="list"></div>
+</main>
+<script>
+const BASE = new URL('.', location.href).href;
+const IMAGE = 'waitlist.jpg';
+const APPLY = 'https://my.encsoft.app/apply';
+const SUPPORT = 'https://discord.gg/NbH5ZfDNta';
+const PRICING = '**Software access** · one-time payment — **$4,610**\n**Monthly subscription** · per month — **$390**\n**First payment** · access + first month — **$5,000**';
+const PAYLOAD = {
+  username: 'Encore',
+  avatar_url: BASE + 'encore.png',
+  allowed_mentions: { parse: [] },
+  attachments: [{ id: 0, filename: IMAGE }],
+  embeds: [{
+    title: 'Join the Encore waitlist',
+    url: APPLY,
+    color: 0x16f9c1,
+    description: 'Access to Encore is by waitlist only.',
+    fields: [
+      { name: 'How to join', value: `**1.** Apply at **${APPLY}** — sign in with Discord, Telegram or email\n**2.** Once approved, the payment link appears in My Encore — we also send it to you by message` },
+      { name: 'Pricing', value: PRICING },
+      { name: 'Questions', value: `Open a ticket in the [Encore support channel](${SUPPORT})` },
+    ],
+    image: { url: 'attachment://' + IMAGE },
+  }],
+};
+const KEY = 'encoreWaitlistPosts';
+const WH_RE = /^https:\/\/(?:ptb\.|canary\.)?discord(?:app)?\.com\/api\/(?:v\d+\/)?webhooks\/(\d+)\/([\w-]+)$/;
+const $ = id => document.getElementById(id);
+const saved = () => JSON.parse(localStorage.getItem(KEY) || '[]');
+const save = list => localStorage.setItem(KEY, JSON.stringify(list));
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const md = s => esc(s)
+  .replace(/\[([^\]]+)\]\((https:[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+  .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+  .replace(/\n/g, '<br>');
+
+function status(text, cls) { const s = $('status'); s.textContent = text; s.className = 'status ' + (cls || ''); }
+
+function renderPreview() {
+  const e = PAYLOAD.embeds[0];
+  $('preview').innerHTML = `<div class="msg"><img class="avatar" src="encore.png" alt=""><div>
+    <span class="who">Encore</span><span class="tag">APP</span>
+    <div class="embed"><a class="t" href="${e.url}" target="_blank" rel="noopener">${esc(e.title)}</a>
+    <div>${md(e.description)}</div>
+    ${e.fields.map(f => `<div class="f"><div class="fn">${esc(f.name)}</div><div>${md(f.value)}</div></div>`).join('')}
+    <img src="${IMAGE}" alt=""></div></div></div>`;
+}
+
+let imageBlob;
+async function form() {
+  imageBlob = imageBlob || await (await fetch(IMAGE, { cache: 'no-cache' })).blob();
+  const fd = new FormData();
+  fd.append('payload_json', JSON.stringify(PAYLOAD));
+  fd.append('files[0]', imageBlob, IMAGE);
+  return fd;
+}
+
+async function call(method, url, body) {
+  const r = await fetch(url, { method, body });
+  if (!r.ok) {
+    let msg = r.status + '';
+    try { const j = await r.json(); msg += ' ' + (j.message || ''); } catch (_) {}
+    throw new Error(msg);
+  }
+  return r.status === 204 ? null : r.json();
+}
+
+async function post() {
+  const url = $('wh').value.trim();
+  if (!WH_RE.test(url)) return status('This is not a Discord webhook URL.', 'err');
+  $('post').disabled = true; status('Posting…');
+  try {
+    const info = await call('GET', url);
+    const m = await call('POST', url + '?wait=true', await form());
+    const list = saved().filter(p => !(p.webhook === url && p.messageId === m.id));
+    list.unshift({ webhook: url, messageId: m.id, channelId: m.channel_id, guildId: info.guild_id, name: info.name, postedAt: new Date().toISOString() });
+    save(list); renderList();
+    status('Posted.', 'ok'); $('wh').value = '';
+  } catch (e) { status('Not posted: ' + e.message, 'err'); }
+  $('post').disabled = false;
+}
+
+async function update(p) { await call('PATCH', `${p.webhook}/messages/${p.messageId}`, await form()); }
+
+async function remove(p) {
+  try { await call('DELETE', `${p.webhook}/messages/${p.messageId}`); } catch (e) { if (!e.message.startsWith('404')) throw e; }
+  save(saved().filter(x => !(x.webhook === p.webhook && x.messageId === p.messageId)));
+}
+
+function renderList() {
+  const list = saved();
+  $('list').innerHTML = list.length ? '' : '<p class="empty">Nothing posted yet.</p>';
+  list.forEach(p => {
+    const el = document.createElement('div'); el.className = 'item';
+    const link = `https://discord.com/channels/${p.guildId}/${p.channelId}/${p.messageId}`;
+    el.innerHTML = `<div class="meta"><b>${esc(p.name || 'Webhook')}</b> · ${new Date(p.postedAt).toLocaleDateString()}<br><a href="${link}" target="_blank" rel="noopener" style="color:#9aa3a8">Open message</a></div>`;
+    const up = document.createElement('button'); up.className = 'ghost'; up.textContent = 'Update';
+    const del = document.createElement('button'); del.className = 'ghost'; del.textContent = 'Delete';
+    up.onclick = async () => { up.disabled = true; try { await update(p); status('Updated.', 'ok'); } catch (e) { status('Not updated: ' + e.message, 'err'); } up.disabled = false; };
+    del.onclick = async () => { if (!confirm('Delete this post from the channel?')) return; try { await remove(p); status('Deleted.', 'ok'); renderList(); } catch (e) { status('Not deleted: ' + e.message, 'err'); } };
+    el.append(up, del); $('list').append(el);
+  });
+}
+
+$('post').onclick = post;
+$('wh').addEventListener('keydown', e => { if (e.key === 'Enter') post(); });
+$('updateAll').onclick = async () => {
+  const list = saved(); let ok = 0;
+  for (const p of list) { try { await update(p); ok++; } catch (_) {} }
+  status(`Updated ${ok} of ${list.length}.`, ok === list.length ? 'ok' : 'err');
+};
+renderPreview(); renderList();
+</script>
+</body>
+</html>
